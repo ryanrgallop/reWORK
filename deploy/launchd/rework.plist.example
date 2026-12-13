@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.example.rework</string>
+  <key>WorkingDirectory</key>
+  <string>/path/to/rework</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>REWORK_CONFIG</key>
+    <string>/path/to/rework.toml</string>
+  </dict>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/path/to/rework/.venv/bin/rework</string>
+    <string>serve</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>SoftResourceLimits</key>
+  <dict>
+    <key>NumberOfFiles</key>
+    <integer>8192</integer>
+  </dict>
+</dict>
+</plist>

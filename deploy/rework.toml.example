@@ -1,0 +1,28 @@
+# Example reWORK configuration file.
+# Load with: rework --config /path/to/rework.toml serve
+# Any REWORK_* environment variable overrides values set here.
+
+database_url = "sqlite:///./data/rework.db"
+host = "127.0.0.1"
+port = 8788
+mcp_port = 0
+
+# Operator authentication: "password" (default), "proxy", or "none" (loopback only)
+auth_mode = "password"
+owner_name = "Owner"
+
+# Proxy mode settings (used when auth_mode = "proxy")
+# proxy_header = "Remote-User"
+# proxy_allowed_users = ["you@example.com"]
+# trusted_proxies = ["127.0.0.1", "::1"]
+
+# Optional CORS allowlist (empty = same-origin only)
+cors_origins = []
+
+# Optional runtime adapters (empty = pure MCP + Webhooks)
+runtimes = []
+
+# [omb]
+# hub_url = "http://127.0.0.1:8799"
+# excluded_bots = []
+# model_labels = {}

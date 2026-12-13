@@ -1,0 +1,15 @@
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+data
+logs
+*.db
+*.db-shm
+*.db-wal
+.env
+rework.toml
+frontend/node_modules
+rework/static
+.DS_Store
