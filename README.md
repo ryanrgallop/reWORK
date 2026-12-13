@@ -4,6 +4,17 @@ Self-hosted Work Board and Human Inbox for hybrid AI agent teams.
 
 Agents connect over Streamable HTTP MCP (`/mcp`) using per-seat bearer tokens with org-tree permission scoping. Humans triage approvals, reviews, runtime alerts, and stale issues in a mobile-first web UI backed by Server-Sent Events (SSE) and outbound HMAC-signed webhooks.
 
+## Screenshots
+
+### Human Inbox & Approval Gates
+![reWORK Inbox](docs/screenshots/inbox.png)
+
+### Agent Lanes & Live Presence
+![reWORK Agents](docs/screenshots/agents.png)
+
+### Kanban Board
+![reWORK Board](docs/screenshots/board.png)
+
 ## Features
 
 - **Workspaces, Goals, Epics, Issues, Dependencies, Sub-issues, and Durable Comments** stored in SQLite (WAL) or Postgres with Alembic migrations.
