@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api";
-import type { Agent, Issue, IssueStatus, RuntimeInfo } from "../types";
+import type { Agent, Issue, IssueStatus, RuntimeInfo, Workspace } from "../types";
 import { AgentAvatar } from "./Avatar";
 import { ChatIcon, ClockIcon, CloseIcon, CopyIcon, PlusIcon, PriorityIcon, WrenchIcon } from "./Icons";
 
@@ -9,6 +9,7 @@ interface Props {
   mcpUrlHint: string;
   agents: Agent[];
   issues: Issue[];
+  workspaces: Workspace[];
   runtimes: RuntimeInfo[];
   onOpenIssue: (issueId: string, tab: "details" | "thread") => void;
   onOpenDirectChat: (agentId: string) => void;
@@ -51,6 +52,7 @@ export function AgentsView({
   mcpUrlHint,
   agents,
   issues,
+  workspaces,
   runtimes,
   onOpenIssue,
   onOpenDirectChat,
@@ -73,6 +75,7 @@ export function AgentsView({
   const [newExternalId, setNewExternalId] = useState("");
   const [newChief, setNewChief] = useState(false);
   const [newGates, setNewGates] = useState(true);
+  const [newWorkspaces, setNewWorkspaces] = useState<string[]>([]);
 
   const botAgents = agents.filter((a) => a.runtime !== "human");
   const runtimesByKind = new Map(runtimes.map((r) => [r.kind, r]));
@@ -94,6 +97,7 @@ export function AgentsView({
         reports_to: newReportsTo || null,
         can_manage_epics: newChief,
         can_raise_gates: newGates,
+        allowed_workspaces: newWorkspaces.length > 0 ? newWorkspaces : null,
         runtime: newRuntime,
         external_agent_id: newRuntime === "none" ? null : newExternalId.trim() || null,
       });
@@ -104,6 +108,7 @@ export function AgentsView({
       setNewExternalId("");
       setNewChief(false);
       setNewGates(true);
+      setNewWorkspaces([]);
       setCreatingSeat(false);
       await onRefresh();
       onNotify("Agent seat created");
@@ -120,6 +125,7 @@ export function AgentsView({
       reports_to: string | null;
       can_raise_gates: boolean;
       can_manage_epics: boolean;
+      allowed_workspaces: string[] | null;
       runtime: string;
       external_agent_id: string | null;
       paused: boolean;
@@ -170,6 +176,11 @@ export function AgentsView({
                   )}
                   {!ag.can_raise_gates && (
                     <span className="px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--muted)] text-[11px]">No gates</span>
+                  )}
+                  {ag.allowed_workspaces && ag.allowed_workspaces.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--fg)] text-[11px] font-mono uppercase">
+                      Scope: {ag.allowed_workspaces.join(", ")}
+                    </span>
                   )}
                   <span className="font-mono text-xs text-[var(--muted)] uppercase">{ag.runtime === "none" ? "mcp" : ag.runtime}</span>
                 </div>
@@ -326,6 +337,39 @@ export function AgentsView({
                   <span>Paused</span>
                 </label>
               </div>
+
+              {workspaces.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-[var(--muted)] font-medium">
+                    Workspace scope (empty = all workspaces; selecting workspaces creates a fenced pool seat)
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {workspaces.map((ws) => {
+                      const current = ag.allowed_workspaces ?? [];
+                      const checked = current.includes(ws.id);
+                      return (
+                        <label
+                          key={ws.id}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              const next = e.target.checked
+                                ? [...current, ws.id]
+                                : current.filter((id) => id !== ws.id);
+                              handleUpdateSeat(ag.id, { allowed_workspaces: next.length > 0 ? next : null });
+                            }}
+                            className="accent-[var(--primary)]"
+                          />
+                          <span className="font-mono">{ws.key}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
                 <div className="flex flex-wrap items-center gap-2">
@@ -485,6 +529,28 @@ export function AgentsView({
                 <span>Chief (goals/epics/all issues)</span>
               </label>
             </div>
+            {workspaces.length > 0 && (
+              <div className="space-y-1 text-xs">
+                <span className="text-[var(--muted)]">Workspace scope (optional)</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {workspaces.map((ws) => (
+                    <label key={ws.id} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newWorkspaces.includes(ws.id)}
+                        onChange={(e) =>
+                          setNewWorkspaces((prev) =>
+                            e.target.checked ? [...prev, ws.id] : prev.filter((id) => id !== ws.id)
+                          )
+                        }
+                        className="accent-[var(--primary)]"
+                      />
+                      <span className="font-mono">{ws.key}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
             <button type="submit" className="w-full min-h-[42px] rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-medium">
               Create seat
             </button>

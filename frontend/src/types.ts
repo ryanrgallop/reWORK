@@ -158,6 +158,7 @@ export interface Agent {
   reports_to: string | null;
   can_raise_gates: boolean;
   can_manage_epics: boolean;
+  allowed_workspaces: string[] | null;
   has_token: boolean;
   token_created_at: string | null;
   token_last_used_at: string | null;

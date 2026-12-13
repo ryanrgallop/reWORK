@@ -62,6 +62,7 @@ class AgentSeat(Base):
     reports_to_id: Mapped[str | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), nullable=True, index=True)
     can_raise_gates: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     can_manage_epics: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    allowed_workspaces_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     runtime_kind: Mapped[str] = mapped_column(String(32), nullable=False, default="none")
     external_agent_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     api_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)

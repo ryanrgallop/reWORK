@@ -66,7 +66,7 @@ def _cmd_seat(args: argparse.Namespace) -> int:
     _set_config_env(args.config)
     from rework.db import SessionLocal, upgrade_database
     from rework.models import AgentSeat
-    from rework.services.agents import mint_seat_token, resolve_seat, revoke_seat_token, slugify
+    from rework.services.agents import encode_allowed_workspaces, mint_seat_token, resolve_seat, revoke_seat_token, slugify
 
     upgrade_database()
     with SessionLocal() as db:
@@ -83,6 +83,7 @@ def _cmd_seat(args: argparse.Namespace) -> int:
             if db.query(AgentSeat).filter(AgentSeat.slug == slug).first():
                 print(f"Error: seat '{slug}' already exists.", file=sys.stderr)
                 return 1
+            ws_list = [w.strip() for w in (args.workspaces or "").split(",") if w.strip()] or None
             seat = AgentSeat(
                 id=slug,
                 slug=slug,
@@ -90,6 +91,7 @@ def _cmd_seat(args: argparse.Namespace) -> int:
                 role=args.role.strip(),
                 can_raise_gates=not args.no_gates,
                 can_manage_epics=args.chief,
+                allowed_workspaces_json=encode_allowed_workspaces(ws_list),
                 runtime_kind=args.runtime,
                 external_agent_id=args.external_id,
             )
@@ -192,6 +194,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sc.add_argument("--external-id", default=None)
     p_sc.add_argument("--chief", action="store_true")
     p_sc.add_argument("--no-gates", action="store_true")
+    p_sc.add_argument("--workspaces", default=None, help="Comma-separated allowed workspace IDs (fenced pool seat)")
     p_sc.add_argument("--mint-token", action="store_true")
     p_sc.set_defaults(func=_cmd_seat)
 

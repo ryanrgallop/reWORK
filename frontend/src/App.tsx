@@ -459,6 +459,7 @@ export default function App() {
                 mcpUrlHint={auth.mcp_url_hint || `${window.location.origin}/mcp`}
                 agents={agents}
                 issues={allIssues}
+                workspaces={workspaces}
                 runtimes={runtimes}
                 onOpenIssue={(id, t) => setSelectedIssue({ id, tab: t })}
                 onOpenDirectChat={(agentId) => setDirectChat({ agentId })}

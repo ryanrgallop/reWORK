@@ -96,18 +96,22 @@ from rework.schemas import (
     WorkspaceUpdate,
 )
 from rework.services.agents import (
+    actor_allowed_workspaces,
+    assert_can_access_workspace,
     assert_can_manage_epics,
     assert_can_manage_issue,
     assert_can_manage_seat,
     assert_can_raise_gates,
     assert_can_read_issue,
     assert_no_hierarchy_cycle,
+    encode_allowed_workspaces,
     manageable_seat_ids,
     mint_seat_token,
     readable_seat_ids,
     record_heartbeat,
     resolve_seat,
     revoke_seat_token,
+    seat_allowed_workspaces,
     serialize_agents,
     slugify,
     sync_seats_from_registry,
@@ -484,6 +488,7 @@ def whoami(
         "reports_to": seat.reports_to_id,
         "can_manage_epics": seat.can_manage_epics,
         "can_raise_gates": seat.can_raise_gates,
+        "allowed_workspaces": seat_allowed_workspaces(seat),
         "manageable_seats": sorted(manageable_seat_ids(db, seat)),
     }
 
@@ -499,6 +504,9 @@ def list_workspaces(
     q = db.query(Workspace)
     if not include_archived:
         q = q.filter(Workspace.archived.is_(False))
+    allowed_ws = actor_allowed_workspaces(actor)
+    if allowed_ws is not None:
+        q = q.filter(Workspace.id.in_(allowed_ws))
     rows = q.order_by(Workspace.created_at.asc()).all()
     return [WorkspaceOut(id=r.id, name=r.name, key=r.key, color=r.color, archived=r.archived) for r in rows]
 
@@ -557,7 +565,11 @@ def list_goals(
     actor: Actor = Depends(get_actor),
 ) -> list[GoalOut]:
     q = db.query(Goal)
+    allowed_ws = actor_allowed_workspaces(actor)
+    if allowed_ws is not None:
+        q = q.filter(Goal.workspace_id.in_(allowed_ws))
     if workspace_id and workspace_id != "all":
+        assert_can_access_workspace(actor, workspace_id)
         q = q.filter(Goal.workspace_id == workspace_id)
     rows = q.order_by(Goal.created_at.asc()).all()
     return [GoalOut(id=r.id, workspace_id=r.workspace_id, title=r.title, target=r.target) for r in rows]
@@ -629,7 +641,11 @@ def list_epics(
     actor: Actor = Depends(get_actor),
 ) -> list[EpicOut]:
     q = db.query(Epic)
+    allowed_ws = actor_allowed_workspaces(actor)
+    if allowed_ws is not None:
+        q = q.filter(Epic.workspace_id.in_(allowed_ws))
     if workspace_id and workspace_id != "all":
+        assert_can_access_workspace(actor, workspace_id)
         q = q.filter(Epic.workspace_id == workspace_id)
     rows = q.order_by(Epic.created_at.asc()).all()
     return [
@@ -751,7 +767,11 @@ def list_issues(
     actor: Actor = Depends(get_actor),
 ) -> list[IssueOut]:
     q = db.query(Issue)
+    allowed_ws = actor_allowed_workspaces(actor)
+    if allowed_ws is not None:
+        q = q.filter(Issue.workspace_id.in_(allowed_ws))
     if workspace_id and workspace_id != "all":
+        assert_can_access_workspace(actor, workspace_id)
         q = q.filter(Issue.workspace_id == workspace_id)
     if status:
         statuses = [s.strip() for s in status.split(",") if s.strip()]
@@ -777,13 +797,14 @@ def post_issue(
     webhooks: WebhookDispatcher = Depends(get_webhooks),
 ) -> IssueOut:
     assert_not_paused(actor)
+    assert_can_access_workspace(actor, payload.workspace_id)
     target_seat_id: str | None = None
     if payload.assignee_agent_id:
         seat = resolve_seat(db, payload.assignee_agent_id)
         if not seat:
             raise HTTPException(status_code=404, detail="Assignee agent seat not found")
         target_seat_id = seat.id
-    elif actor.kind == "agent" and actor.seat:
+    elif actor.kind == "agent" and actor.seat and actor_allowed_workspaces(actor) is None:
         target_seat_id = actor.seat.id
 
     assert_can_manage_seat(db, actor, target_seat_id)
@@ -1194,6 +1215,7 @@ async def create_agent_seat(
         reports_to_id=mgr_id,
         can_raise_gates=payload.can_raise_gates,
         can_manage_epics=payload.can_manage_epics,
+        allowed_workspaces_json=encode_allowed_workspaces(payload.allowed_workspaces),
         runtime_kind=payload.runtime,
         external_agent_id=payload.external_agent_id,
     )
@@ -1230,6 +1252,8 @@ async def update_agent_seat(
         seat.reports_to_id = mgr.id if mgr else None
     if "runtime" in data:
         seat.runtime_kind = data.pop("runtime") or "none"
+    if "allowed_workspaces" in data:
+        seat.allowed_workspaces_json = encode_allowed_workspaces(data.pop("allowed_workspaces"))
     for field, value in data.items():
         if field in ("name", "role", "description") and isinstance(value, str):
             value = value.strip()
@@ -1583,9 +1607,13 @@ def list_gates(
     actor: Actor = Depends(get_actor),
 ) -> list[GateOut]:
     q = db.query(Gate)
+    allowed_ws = actor_allowed_workspaces(actor)
+    if allowed_ws is not None:
+        q = q.filter(Gate.workspace_id.in_(allowed_ws))
     if status and status != "all":
         q = q.filter(Gate.status == status)
     if workspace_id and workspace_id != "all":
+        assert_can_access_workspace(actor, workspace_id)
         q = q.filter(Gate.workspace_id == workspace_id)
     if issue_ref:
         iss = find_issue(db, issue_ref)
@@ -1610,6 +1638,7 @@ def get_gate(
     gate = db.get(Gate, gate_id)
     if not gate:
         raise HTTPException(status_code=404, detail="Gate not found")
+    assert_can_access_workspace(actor, gate.workspace_id)
     allowed = readable_seat_ids(db, actor)
     if allowed is not None and (gate.agent_id is None or gate.agent_id not in allowed):
         raise HTTPException(status_code=403, detail="Permission denied for this gate")
@@ -1626,6 +1655,7 @@ def create_gate(
 ) -> dict[str, Any]:
     assert_not_paused(actor)
     assert_can_raise_gates(actor)
+    assert_can_access_workspace(actor, payload.workspace_id)
     if not db.get(Workspace, payload.workspace_id):
         raise HTTPException(status_code=404, detail="Workspace not found")
     issue = find_issue(db, payload.issue_id) if payload.issue_id else None

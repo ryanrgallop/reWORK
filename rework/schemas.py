@@ -302,6 +302,7 @@ class AgentOut(BaseModel):
     reports_to: str | None = None
     can_raise_gates: bool = True
     can_manage_epics: bool = False
+    allowed_workspaces: list[str] | None = None
     has_token: bool = False
     token_created_at: datetime | None = None
     token_last_used_at: datetime | None = None
@@ -325,6 +326,7 @@ class AgentCreate(BaseModel):
     reports_to: str | None = None
     can_raise_gates: bool = True
     can_manage_epics: bool = False
+    allowed_workspaces: list[str] | None = None
     runtime: str = "none"
     external_agent_id: str | None = None
 
@@ -337,6 +339,7 @@ class AgentUpdate(BaseModel):
     reports_to: str | None = None
     can_raise_gates: bool | None = None
     can_manage_epics: bool | None = None
+    allowed_workspaces: list[str] | None = None
     runtime: str | None = None
     external_agent_id: str | None = None
     paused: bool | None = None

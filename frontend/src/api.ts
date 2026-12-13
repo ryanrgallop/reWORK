@@ -129,6 +129,7 @@ export const api = {
     reports_to: string | null;
     can_raise_gates: boolean;
     can_manage_epics: boolean;
+    allowed_workspaces?: string[] | null;
     runtime: string;
     external_agent_id: string | null;
   }) => req<Agent>("/api/agents", { method: "POST", body: JSON.stringify(payload) }),
@@ -142,6 +143,7 @@ export const api = {
       reports_to: string | null;
       can_raise_gates: boolean;
       can_manage_epics: boolean;
+      allowed_workspaces: string[] | null;
       runtime: string;
       external_agent_id: string | null;
       paused: boolean;

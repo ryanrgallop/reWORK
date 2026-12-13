@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import secrets
 from datetime import timedelta, timezone
@@ -118,17 +119,56 @@ def can_manage_seat(db: Session, actor: Actor, target_seat_id: str | None) -> bo
     return target_seat_id in manageable_seat_ids(db, actor.seat)
 
 
+def seat_allowed_workspaces(seat: AgentSeat | None) -> list[str] | None:
+    """None means unrestricted across all workspaces; a list fences the seat to those workspace IDs."""
+    if seat is None or not seat.allowed_workspaces_json:
+        return None
+    try:
+        raw = json.loads(seat.allowed_workspaces_json)
+    except Exception:
+        return None
+    if not isinstance(raw, list) or len(raw) == 0:
+        return None
+    return [str(w).strip() for w in raw if str(w).strip()]
+
+
+def encode_allowed_workspaces(workspaces: list[str] | None) -> str | None:
+    if not workspaces:
+        return None
+    cleaned = list(dict.fromkeys(str(w).strip() for w in workspaces if str(w).strip()))
+    return json.dumps(cleaned) if cleaned else None
+
+
+def actor_allowed_workspaces(actor: Actor) -> set[str] | None:
+    if actor.kind == "human":
+        return None
+    ws = seat_allowed_workspaces(actor.seat)
+    return set(ws) if ws is not None else None
+
+
+def assert_can_access_workspace(actor: Actor, workspace_id: str) -> None:
+    allowed = actor_allowed_workspaces(actor)
+    if allowed is not None and workspace_id not in allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="Permission denied: this agent seat is not permitted to access this workspace",
+        )
+
+
 def readable_seat_ids(db: Session, actor: Actor) -> set[str] | None:
-    """None means unrestricted (human or top chief). Subordinates read only self + descendants."""
+    """None means unrestricted (human, top chief, or workspace-scoped pool seat within its workspaces)."""
     if actor.kind == "human":
         return None
     assert actor.seat is not None
     if is_top_chief(actor.seat):
         return None
+    if seat_allowed_workspaces(actor.seat) is not None:
+        return None
     return manageable_seat_ids(db, actor.seat)
 
 
 def assert_can_read_issue(db: Session, actor: Actor, issue: Issue) -> None:
+    assert_can_access_workspace(actor, issue.workspace_id)
     allowed = readable_seat_ids(db, actor)
     if allowed is None:
         return
@@ -140,6 +180,11 @@ def assert_can_read_issue(db: Session, actor: Actor, issue: Issue) -> None:
 
 
 def assert_can_manage_seat(db: Session, actor: Actor, target_seat_id: str | None) -> None:
+    if actor.kind == "human":
+        return
+    assert actor.seat is not None
+    if target_seat_id is None and seat_allowed_workspaces(actor.seat) is not None:
+        return
     if not can_manage_seat(db, actor, target_seat_id):
         raise HTTPException(
             status_code=403,
@@ -151,10 +196,18 @@ def assert_can_manage_issue(db: Session, actor: Actor, issue: Issue, new_assigne
     if actor.kind == "human":
         return
     assert actor.seat is not None
+    assert_can_access_workspace(actor, issue.workspace_id)
     if is_top_chief(actor.seat):
         return
     allowed = manageable_seat_ids(db, actor.seat)
-    if issue.assignee_agent_id is None or issue.assignee_agent_id not in allowed:
+    is_pool_seat = seat_allowed_workspaces(actor.seat) is not None
+    if issue.assignee_agent_id is None:
+        if not is_pool_seat:
+            raise HTTPException(
+                status_code=403,
+                detail="Permission denied: cannot modify an unassigned issue or one owned by a peer or higher-tier agent",
+            )
+    elif issue.assignee_agent_id not in allowed:
         raise HTTPException(
             status_code=403,
             detail="Permission denied: cannot modify an unassigned issue or one owned by a peer or higher-tier agent",
@@ -286,6 +339,7 @@ async def serialize_agents(db: Session, registry: RuntimeRegistry) -> list[Agent
                 reports_to=seat.reports_to_id,
                 can_raise_gates=seat.can_raise_gates,
                 can_manage_epics=seat.can_manage_epics,
+                allowed_workspaces=seat_allowed_workspaces(seat),
                 has_token=bool(seat.api_token_hash),
                 token_created_at=seat.token_created_at,
                 token_last_used_at=seat.token_last_used_at,
