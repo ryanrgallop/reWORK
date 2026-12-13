@@ -32,8 +32,9 @@ async def serve(
     settings.mcp_port = bind_mcp_port
     settings.validate_startup()
 
+    # Keep proxy_headers=False so request.client.host stays the true TCP peer IP for REWORK_TRUSTED_PROXIES checks.
     ui_server = uvicorn.Server(
-        uvicorn.Config(app, host=bind_host, port=bind_port, log_level="info")
+        uvicorn.Config(app, host=bind_host, port=bind_port, log_level="info", proxy_headers=False)
     )
     if bind_mcp_port <= 0 or bind_mcp_port == bind_port:
         await ui_server.serve()

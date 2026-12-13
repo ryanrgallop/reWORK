@@ -107,8 +107,14 @@ def test_proxy_mode_header_and_allowlist(tmp_path: Path):
             r_forbid = client.get("/api/workspaces", headers={"Tailscale-User-Login": "bob@example.com"})
             assert r_forbid.status_code == 403
 
-            # Allowed user -> 200
-            r_ok = client.get("/api/workspaces", headers={"Tailscale-User-Login": "alice@example.com"})
+            # Allowed user with X-Forwarded-For from a reverse proxy on loopback -> 200
+            r_ok = client.get(
+                "/api/workspaces",
+                headers={
+                    "Tailscale-User-Login": "alice@example.com",
+                    "X-Forwarded-For": "198.51.100.10",
+                },
+            )
             assert r_ok.status_code == 200
             st = client.get("/api/auth/status", headers={"Tailscale-User-Login": "alice@example.com"}).json()
             assert st["authenticated"] is True
