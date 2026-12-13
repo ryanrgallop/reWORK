@@ -220,6 +220,7 @@ async def lifespan(app_instance: FastAPI):
         async with ensure_fresh_session_manager().run():
             yield
     finally:
+        app_instance.state.broker.close()
         await registry.close()
         await app_instance.state.webhooks.close()
 

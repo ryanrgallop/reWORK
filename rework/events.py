@@ -14,11 +14,14 @@ class EventBroker:
     """In-process fan-out broker for Server-Sent Events (SSE) to connected operator clients."""
 
     def __init__(self) -> None:
-        self._subscribers: set[asyncio.Queue[tuple[str, dict[str, Any]]]] = set()
+        self._subscribers: set[asyncio.Queue[tuple[str, dict[str, Any]] | None]] = set()
+        self._closed = False
 
     def publish(self, event_type: str, payload: dict[str, Any] | None = None) -> None:
+        if self._closed:
+            return
         data = payload or {}
-        dead: list[asyncio.Queue[tuple[str, dict[str, Any]]]] = []
+        dead: list[asyncio.Queue[tuple[str, dict[str, Any]] | None]] = []
         for q in list(self._subscribers):
             try:
                 q.put_nowait((event_type, data))
@@ -27,14 +30,26 @@ class EventBroker:
         for q in dead:
             self._subscribers.discard(q)
 
+    def close(self) -> None:
+        self._closed = True
+        for q in list(self._subscribers):
+            try:
+                q.put_nowait(None)
+            except asyncio.QueueFull:
+                pass
+        self._subscribers.clear()
+
     async def subscribe(self, keepalive_seconds: float = 25.0) -> AsyncIterator[str]:
-        q: asyncio.Queue[tuple[str, dict[str, Any]]] = asyncio.Queue(maxsize=128)
+        q: asyncio.Queue[tuple[str, dict[str, Any]] | None] = asyncio.Queue(maxsize=128)
         self._subscribers.add(q)
         try:
             yield "event: connected\ndata: {\"ok\":true}\n\n"
-            while True:
+            while not self._closed:
                 try:
-                    event_type, data = await asyncio.wait_for(q.get(), timeout=keepalive_seconds)
+                    item = await asyncio.wait_for(q.get(), timeout=keepalive_seconds)
+                    if item is None:
+                        break
+                    event_type, data = item
                     yield f"event: {event_type}\ndata: {json.dumps(data, default=str)}\n\n"
                 except TimeoutError:
                     yield ": keepalive\n\n"
